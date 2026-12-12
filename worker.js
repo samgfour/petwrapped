@@ -1,4 +1,6 @@
-// Static files in /public are served automatically; this Worker only handles /api/*.
+// Static files in /public are served automatically; this Worker handles the other routes.
+import { site } from "./site.js";
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 
@@ -10,6 +12,8 @@ const num = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const extra = await site(req, env, url); // gallery, blog, picks, admin
+    if (extra) return extra;
 
     try {
       // GET /api/recaps/:id/photo -> the pet photo as a real JPEG (used for og:image)
@@ -100,13 +104,13 @@ ${img ? `<meta name="twitter:image" content="${img}">` : ""}
 
         const id = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
         await env.DB.prepare(
-          `INSERT INTO recaps (id, pet_name, species, owner, zoomies, nap_hours, nap_spot, enemy, snack, photo, vs_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO recaps (id, pet_name, species, owner, zoomies, nap_hours, nap_spot, enemy, snack, photo, vs_id, public)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
           id, pet, text(b.species, 20) || "Pet", text(b.owner, 40),
           Math.round(num(b.zoomies, 0, 500)), num(b.nap_hours, 0, 24),
           text(b.nap_spot, 80), text(b.enemy, 60), text(b.snack, 60),
-          photo, vsId
+          photo, vsId, b.public === true ? 1 : 0
         ).run();
         return json({ id }, 201);
       }

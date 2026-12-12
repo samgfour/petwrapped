@@ -16,3 +16,9 @@ database_id = "99a85723-9066-425c-88f4-477b4df489b0"
 name = "CREATE_LIMIT"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }
+
+# Slows down password guessing on the admin page
+[[ratelimits]]
+name = "ADMIN_LIMIT"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }

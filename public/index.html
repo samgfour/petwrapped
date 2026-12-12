@@ -30,6 +30,16 @@ input,select{width:100%;font:inherit;padding:11px 12px;border:2px solid var(--in
 .btn[disabled]{opacity:.6;cursor:wait}
 .err{background:#ffd9d9;border:2px solid var(--ink);border-radius:10px;padding:10px 12px;margin-top:14px}
 .banner{background:var(--mint);border:3px solid var(--ink);border-radius:14px;padding:10px 14px;margin-bottom:18px;font-weight:700}
+nav{display:flex;flex-wrap:wrap;gap:14px;font-weight:700;margin-bottom:20px}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.check input{width:auto;margin-top:5px}
+textarea{width:100%;font:inherit;padding:11px 12px;border:2px solid var(--ink);border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-bottom:20px}
+.tile{display:block;text-decoration:none;padding:12px;overflow-wrap:anywhere}
+.tile img,.tile .ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--mint);display:block;margin-bottom:8px}
+.item{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:2px solid var(--ink);overflow-wrap:anywhere}
+.item button{font:inherit;cursor:pointer}
+section.card{margin-bottom:24px}
 .preview{width:84px;height:84px;object-fit:cover;border-radius:50%;border:3px solid var(--ink);margin-top:10px}
 
 /* story */
@@ -57,6 +67,7 @@ input,select{width:100%;font:inherit;padding:11px 12px;border:2px solid var(--in
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const app = $("#app");
+const NAV = `<nav><a href="#/new">Make a wrap</a><a href="#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>`;
 let keyHandler = null;
 
 async function api(path, opts) {
@@ -71,6 +82,8 @@ function route() {
   document.body.style.background = "";
   const r = location.hash.match(/^#\/r\/(\w+)/);
   if (r) return story(r[1]);
+  if (location.hash.startsWith("#/gallery")) return gallery();
+  if (location.hash === "#/admin") return admin();
   const n = location.hash.match(/^#\/new\/(\w+)/);
   form(n ? n[1] : null);
 }
@@ -81,6 +94,7 @@ route();
 async function form(vsId) {
   app.innerHTML = `<main class="wrap">
     <div class="brand">Pet Wrapped</div>
+    ${NAV}
     <div id="banner"></div>
     <h1 class="hero">Your pet's year, in review.</h1>
     <p class="lead">Answer a few questions. Get a shareable recap with your pet's zoomies, naps and sworn enemies.</p>
@@ -106,6 +120,7 @@ async function form(vsId) {
       <input id="photo" type="file" accept="image/*">
       <div class="hint">Optional. Resized on your device before upload.</div>
       <div id="pv"></div>
+      <label class="check"><input id="public" type="checkbox"><span>Show this wrap in the public gallery, with the photo and your name</span></label>
       <div id="err" role="alert"></div>
       <div class="acts"><button class="btn" id="go" type="submit">Make my recap</button></div>
     </form>
@@ -135,7 +150,7 @@ async function form(vsId) {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ pet_name: v("pet_name"), species: v("species"), owner: v("owner"),
           zoomies: v("zoomies"), nap_hours: v("nap_hours"), nap_spot: v("nap_spot"),
-          enemy: v("enemy"), snack: v("snack"), photo, vs_id: vsId })
+          enemy: v("enemy"), snack: v("snack"), photo, vs_id: vsId, public: $("#public").checked })
       });
       location.hash = "#/r/" + id;
     } catch (err) {
@@ -161,6 +176,127 @@ function shrink(file) {
     img.onerror = reject;
     img.src = url;
   });
+}
+
+/* ---------- gallery ---------- */
+async function gallery() {
+  app.onclick = null;
+  app.innerHTML = `<main class="wrap"><div class="brand">Pet Wrapped</div>${NAV}
+    <h1 class="hero">Meet the pets.</h1><div class="grid" id="grid"></div>
+    <p id="note">Loading…</p><button class="btn alt" id="more" hidden>Show more</button></main>`;
+  const grid = $("#grid"), note = $("#note"), more = $("#more");
+  let page = 1;
+  const load = async () => {
+    more.disabled = true;
+    try {
+      const res = await fetch("/api/gallery?page=" + page);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!grid.isConnected) return; // user moved to another screen
+      grid.insertAdjacentHTML("beforeend", data.wraps.map(w => `<a class="card tile" href="#/r/${w.id}">
+        ${w.has_photo ? `<img alt="" loading="lazy" src="/api/recaps/${w.id}/photo">` : `<div class="ph"></div>`}
+        <strong>${esc(w.pet_name)}</strong><div class="hint">${esc(w.species)} · ${w.zoomies} zoomies · ${w.nap_hours}h naps</div></a>`).join(""));
+      note.textContent = grid.children.length ? "" : "No pets here yet. Make a wrap and tick the gallery box.";
+      more.hidden = !data.more; page++;
+    } catch { note.textContent = "The gallery couldn't load. Try again."; more.hidden = false; }
+    more.disabled = false;
+  };
+  more.onclick = load;
+  load();
+}
+
+/* ---------- admin (#/admin) ---------- */
+let adminKey = "";
+try { adminKey = sessionStorage.getItem("adminKey") || ""; } catch {}
+
+async function adminApi(path, method = "GET", body) {
+  const res = await fetch("/api/admin/" + path, { method,
+    headers: { authorization: "Bearer " + encodeURIComponent(adminKey), "content-type": "application/json" },
+    body: body && JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status });
+  return data;
+}
+
+async function admin() {
+  app.onclick = null;
+  const head = `<main class="wrap"><div class="brand">Pet Wrapped admin</div>${NAV}`;
+  const login = message => {
+    app.innerHTML = `${head}<form class="card" id="login"><label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      ${message ? `<div class="err" role="alert">${esc(message)}</div>` : ""}
+      <div class="acts"><button class="btn">Sign in</button></div></form></main>`;
+    $("#login").onsubmit = e => {
+      e.preventDefault(); adminKey = $("#pw").value;
+      try { sessionStorage.setItem("adminKey", adminKey); } catch {}
+      admin();
+    };
+  };
+  if (!adminKey) return login();
+  let posts, picks, wraps;
+  try { [posts, picks, wraps] = await Promise.all([adminApi("posts"), adminApi("picks"), adminApi("wraps")]); }
+  catch (e) { adminKey = ""; return login(e.message); }
+  if (location.hash !== "#/admin") return;
+
+  const row = (label, buttons) => `<div class="item"><span>${label}</span><span>${buttons}</span></div>`;
+  app.innerHTML = `${head}
+    <section class="card"><h2>Article</h2>
+      <form id="post">
+        <label for="title">Title</label><input id="title" maxlength="120">
+        <label for="cover">Cover image address (optional)</label><input id="cover" type="url" placeholder="https://…">
+        <label for="body">Article</label><textarea id="body" rows="14" maxlength="40000"></textarea>
+        <div class="hint">Blank line between paragraphs. ## Heading, - list item, **bold**, [link text](https://…), ![photo description](https://…)</div>
+        <label class="check"><input id="published" type="checkbox"><span>Published (visible on the blog)</span></label>
+        <div id="postErr" role="alert"></div>
+        <div class="acts"><button class="btn">Save article</button><button class="btn alt" type="button" id="fresh">New article</button></div>
+      </form>
+      ${posts.map(p => row(`${esc(p.title)} ${p.published ? `· <a href="/blog/${esc(p.slug)}">view</a>` : "· draft"}`,
+        `<button data-edit="${p.id}">Edit</button> <button data-del="posts/${p.id}">Delete</button>`)).join("")}
+    </section>
+    <section class="card"><h2>Pet picks</h2>
+      <form id="pick">
+        <label for="ptitle">Product name</label><input id="ptitle" maxlength="120">
+        <label for="purl">Your affiliate link</label><input id="purl" type="url" placeholder="https://…">
+        <label for="pimage">Image address (optional, your own photo)</label><input id="pimage" type="url" placeholder="https://…">
+        <label for="pnote">Why you recommend it</label><textarea id="pnote" rows="3" maxlength="500"></textarea>
+        <div id="pickErr" role="alert"></div>
+        <div class="acts"><button class="btn">Add pick</button></div>
+      </form>
+      ${picks.map(p => row(esc(p.title), `<button data-del="picks/${p.id}">Delete</button>`)).join("")}
+    </section>
+    <section class="card"><h2>Gallery wraps</h2>
+      ${wraps.map(w => row(`<a href="#/r/${w.id}">${esc(w.pet_name)}</a> ${esc(w.owner)}`,
+        `<button data-hide="${w.id}">Hide</button> <button data-del="wraps/${w.id}">Delete</button>`)).join("") || "<p>No public wraps yet.</p>"}
+    </section>
+    <button class="btn alt" id="out">Sign out</button></main>`;
+
+  let editing = null;
+  const fill = p => {
+    editing = p ? p.id : null;
+    $("#title").value = p?.title || ""; $("#cover").value = p?.cover || "";
+    $("#body").value = p?.body || ""; $("#published").checked = !!p?.published;
+    $("#postErr").innerHTML = "";
+  };
+  const save = (form, box, send) => $(form).onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button");
+    btn.disabled = true;
+    try { await send(); admin(); } // a failed save keeps what was typed
+    catch (err) { $(box).innerHTML = `<div class="err">${esc(err.message)}</div>`; btn.disabled = false; }
+  };
+  save("#post", "#postErr", () => adminApi(editing ? "posts/" + editing : "posts", editing ? "PUT" : "POST",
+    { title: $("#title").value, cover: $("#cover").value, body: $("#body").value, published: $("#published").checked }));
+  save("#pick", "#pickErr", () => adminApi("picks", "POST",
+    { title: $("#ptitle").value, url: $("#purl").value, image: $("#pimage").value, note: $("#pnote").value }));
+  $("#fresh").onclick = () => fill(null);
+  $("#out").onclick = () => { adminKey = ""; try { sessionStorage.removeItem("adminKey"); } catch {} admin(); };
+  app.onclick = async e => {
+    const { edit, del, hide } = e.target.dataset;
+    if (edit) { fill(posts.find(p => p.id == edit)); $("#title").focus(); return; }
+    if (!(del && confirm("Delete this for good?")) && !hide) return;
+    try { await adminApi(del || "wraps/" + hide, del ? "DELETE" : "PUT", del ? undefined : {}); admin(); }
+    catch (err) { alert(err.message); }
+  };
 }
 
 /* ---------- story ---------- */
