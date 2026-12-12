@@ -1,0 +1,11 @@
+name = "pet-wrapped"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pet-wrapped-db"
+database_id = "99a85723-9066-425c-88f4-477b4df489b0"
