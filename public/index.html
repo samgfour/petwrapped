@@ -152,7 +152,9 @@ function shrink(file) {
       const s = Math.min(1, 480 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); // JPEG has no transparency
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       resolve(c.toDataURL("image/jpeg", 0.7));
     };
@@ -179,7 +181,7 @@ async function story(id) {
     return;
   }
   const [type, tagline] = personality(r), n = esc(r.pet_name), owner = esc(r.owner || "their human");
-  const link = location.origin + location.pathname + "#/r/" + r.id;
+  const link = location.origin + "/r/" + r.id;
   let vsLine = "";
   if (r.vs) {
     const d = r.zoomies - r.vs.zoomies;
@@ -189,7 +191,7 @@ async function story(id) {
     ["grape", `${r.photo ? `<img class="pic" alt="${n}" src="${r.photo}">` : ""}<p class="k">${esc(r.species)} of ${owner}</p><div class="name">${n}'s year</div>`],
     ["pink", `<p class="k">Zoomies per month</p><div class="big">${r.zoomies}</div><p>${r.zoomies * 12} this year. ${r.zoomies >= 30 ? "The neighbors have questions." : r.zoomies >= 12 ? "A healthy amount of chaos." : "Saving energy for what matters."}</p>`],
     ["mint", `<p class="k">${r.nap_hours} hours of sleep a day</p><div class="mid">${esc(r.nap_spot) || "Wherever it's warm"}</div><p>Favorite place to be unreachable.</p>`],
-    ["orange", `<p class="k">Sworn enemy</p><div class="mid">${esc(r.enemy) || "Unknown. Possibly the mailman."}</div><p>Still undefeated. Still barking.</p>`],
+    ["orange", `<p class="k">Sworn enemy</p><div class="mid">${esc(r.enemy) || "Unknown. Possibly the mailman."}</div><p>Still undefeated. Still suspicious.</p>`],
     ["butter", `<p class="k">${n}'s personality type</p><div class="mid">${type}</div><p>${tagline}</p>${r.snack ? `<p class="k">Fuel: ${esc(r.snack)}</p>` : ""}`],
     ["grape", `<div class="mid">That's ${n}'s year.</div>${vsLine}<div class="acts"><button class="btn alt" id="share">Share recap</button><a class="btn" href="#/new/${r.id}">Make yours</a></div>`]
   ];
@@ -203,7 +205,7 @@ async function story(id) {
     const sh = $("#share");
     if (sh) sh.onclick = async () => {
       try {
-        if (navigator.share) await navigator.share({ title: n + "'s Pet Wrapped", url: link });
+        if (navigator.share) await navigator.share({ title: r.pet_name + "'s Pet Wrapped", url: link });
         else { await navigator.clipboard.writeText(link); sh.textContent = "Link copied"; }
       } catch {}
     };
@@ -213,7 +215,9 @@ async function story(id) {
     if (e.target.closest("a,button") || !$("#story")) return;
     go(e.clientX < innerWidth / 3 ? -1 : 1);
   };
-  keyHandler = e => { if (e.key === "ArrowRight" || e.key === " ") go(1); if (e.key === "ArrowLeft") go(-1); };
+  keyHandler = e => {
+    if (e.key === " " && e.target.closest("a,button")) return; // Space presses the focused control
+    if (e.key === "ArrowRight" || e.key === " ") go(1); if (e.key === "ArrowLeft") go(-1); };
   addEventListener("keydown", keyHandler);
   show();
 }

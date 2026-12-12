@@ -1,0 +1,49 @@
+# Pet Wrapped: project handoff
+
+Shareable "Spotify Wrapped for pets". Users enter a few pet stats and a photo, get a tap-through story recap and a share link.
+Stack: Cloudflare Worker + D1 + one static HTML file (no build step). Deployed with wrangler.
+
+## Files
+- public/index.html  Whole frontend (vanilla JS, hash routing, inline CSS)
+- worker.js          API + share-preview route
+- schema.sql         D1 table `recaps`
+- wrangler.toml      Worker config, static assets from ./public, D1 binding `DB` (database_id is a placeholder)
+- README.md          Deploy commands
+
+## Routes
+Frontend (hash): `#/new` create form, `#/new/:id` create with a friend's recap to beat, `#/r/:id` story view.
+Worker:
+- POST /api/recaps              create (validates, JPEG data-URL photo <= ~300 KB), returns {id}
+- GET  /api/recaps/:id          recap, plus `vs` (the compared recap) if vs_id set
+- GET  /api/recaps/:id/photo    photo as image/jpeg (used for og:image)
+- GET  /r/:id                   HTML with Open Graph/Twitter tags, then JS redirect to /#/r/:id
+Share links use /r/:id so previews work.
+
+## Data model (recaps)
+id, pet_name, species, owner, zoomies, nap_hours, nap_spot, enemy, snack, photo (base64 TEXT), vs_id, created_at.
+
+## Behavior
+- Photo resized client-side to max 480px JPEG q0.7 before upload.
+- Personality type is computed client-side from zoomies/nap_hours (Chaos Goblin, Professional Napper, Cardio Enthusiast, Quiet Dignitary).
+- Story: 6 slides (intro, zoomies, naps, enemy, personality, share + "Make yours" compare loop). Tap left third = back, else next; arrow keys work.
+- All user text is escaped on render.
+- Creating is rate limited: 10 requests per minute per IP via the `CREATE_LIMIT` binding (429 with a message). Skipped if the binding is absent. Needs wrangler 4.36.0+.
+- Bad request bodies return 400. A `vs_id` that doesn't match a recap is stored as null.
+
+## Design
+Playful color-block story slides. Tokens: ink #1e1a2e, grape #2b1b5e, pink #ff6b9a, mint #3ddba4, orange #ff8a3d, butter #ffe45e.
+Font: Bricolage Grotesque (Google Fonts) with system fallback. Thick ink borders and offset shadows on the form card.
+
+## Status
+Run end to end locally (headless Chromium, SQLite standing in for D1, a fake rate limiter): create with photo, story, Space on Share, bad body, vs_id, share page, photo route, 429. Not tested with wrangler, a real D1, Cloudflare's rate limiter or real devices.
+
+Last round (2026-12-12): rate limiting; 400 on bad body; vs_id existence check; species-neutral enemy line; unescaped native share title; Space no longer advances the story from a focused button; white background for transparent photos.
+
+## Not built yet / ideas
+- Turnstile on POST /api/recaps, if bots get past the rate limit
+- Move photos to R2 (store key, not base64)
+- Branded 1200x630 share images per recap (e.g. workers-og)
+- Payments: paid tier (no watermark, extra stat cards), printed photo book upsell
+- Multiple photos, more stat cards, monthly "Pet Moments"
+- Analytics: track share rate and "Make yours" conversion (the key viral metrics)
+- Edit/delete recap, owner accounts

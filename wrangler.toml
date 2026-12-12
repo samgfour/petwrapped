@@ -9,3 +9,10 @@ directory = "./public"
 binding = "DB"
 database_name = "pet-wrapped-db"
 database_id = "99a85723-9066-425c-88f4-477b4df489b0"
+
+# Limits POST /api/recaps per IP (needs wrangler 4.36.0 or later).
+# namespace_id must be unique in your Cloudflare account; period is 10 or 60 seconds.
+[[ratelimits]]
+name = "CREATE_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
