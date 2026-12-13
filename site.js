@@ -44,7 +44,13 @@ function page({ title, desc, url, image, body, status = 200 }) {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(url)}">
-${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary_large_image">` : ""}
+<meta property="og:image" content="${esc(image || new URL("/og.png", url).href)}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#ffe45e">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#1e1a2e;--pink:#ff6b9a;--butter:#ffe45e}
@@ -56,10 +62,13 @@ a{color:inherit}
 h1{font-size:clamp(2.2rem,8vw,3.4rem);line-height:1;letter-spacing:-.03em;margin:0 0 14px}
 .card{background:#fff;border:3px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:22px;margin-bottom:22px}
 .card h2{margin:0 0 6px;line-height:1.1}
+.brand{font-weight:800;margin-bottom:14px}
+.brand::before{content:"";display:inline-block;width:1.6em;height:1.6em;margin-right:.45em;vertical-align:-.45em;background:url(/favicon.svg) center/contain no-repeat}
 img{max-width:100%;height:auto;border-radius:12px}
 .btn{display:inline-block;font-weight:800;text-decoration:none;border:3px solid var(--ink);background:var(--pink);padding:10px 18px;border-radius:999px}
 .note{font-size:.9rem;font-weight:700}
 </style></head><body><div class="wrap">
+<div class="brand">Pet Wrapped</div>
 <nav><a href="/">Make a wrap</a><a href="/#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>
 ${body}
 <p class="note"><a href="/privacy">Privacy</a></p>

@@ -38,7 +38,7 @@ export default {
         const title = esc(r.pet_name + "'s Pet Wrapped");
         const desc = esc(`${r.pet_name} logged ${r.zoomies} zoomies a month and naps ${r.nap_hours} hours a day. See the full year.`);
         const page = url.origin + "/r/" + r.id;
-        const img = r.has_photo ? url.origin + "/api/recaps/" + r.id + "/photo" : "";
+        const img = url.origin + (r.has_photo ? "/api/recaps/" + r.id + "/photo" : "/og.png");
         return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${title}</title>
 <meta name="description" content="${desc}">

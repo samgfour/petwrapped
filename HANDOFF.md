@@ -49,6 +49,7 @@ Deploys happen by pushing to Git (Cloudflare builds it); D1 SQL and secrets are 
 `stats(day, name, n)` table (migration-002.sql): daily view/share/make_yours totals via `POST /api/event`, Nairobi days; wrap counts come from `recaps`. `GET /api/admin/stats`. `/privacy` is server-rendered and uses the `CONTACT_EMAIL` var (empty until set). Admin can delete any wrap by link. Keep the privacy text in step with what the app stores.
 
 ## Design
+Logo/icons in public/: favicon.svg/.ico, apple-touch-icon.png, icon-192/512.png, logo.svg (wordmark, Inter ExtraBold as paths), og.png (default share image; wraps with a photo still use the photo), site.webmanifest. index.html og tags hardcode https://petwrapped.top.
 Playful color-block story slides. Tokens: ink #1e1a2e, grape #2b1b5e, pink #ff6b9a, mint #3ddba4, orange #ff8a3d, butter #ffe45e.
 Font: Bricolage Grotesque (Google Fonts) with system fallback. Thick ink borders and offset shadows on the form card.
 
