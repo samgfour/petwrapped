@@ -46,7 +46,7 @@ Article editor, picks form and wrap form save to localStorage on every input (ke
 Deploys happen by pushing to Git (Cloudflare builds it); D1 SQL and secrets are done in the Cloudflare dashboard. Live site: petwrapped.top.
 
 ## Stats and privacy
-`stats(day, name, n)` table (migration-002.sql): daily view/share/make_yours totals via `POST /api/event`, Nairobi days; wrap counts come from `recaps`. `GET /api/admin/stats`. `/privacy` is server-rendered and uses the `CONTACT_EMAIL` var (empty until set). Admin can delete any wrap by link. Keep the privacy text in step with what the app stores.
+`stats(day, name, n)` table (migration-002.sql): daily view/share/make_yours/invite totals (invite = "Share with a friend" button on home, gallery and server pages) via `POST /api/event`, Nairobi days; wrap counts come from `recaps`. `GET /api/admin/stats`. `/privacy` is server-rendered and uses the `CONTACT_EMAIL` var (empty until set). Admin can delete any wrap by link. Keep the privacy text in step with what the app stores.
 
 ## Design
 Logo/icons in public/: favicon.svg/.ico, apple-touch-icon.png, icon-192/512.png, logo.svg (wordmark, Inter ExtraBold as paths), og.png (default share image; wraps with a photo still use the photo), site.webmanifest. index.html og tags hardcode https://petwrapped.top.

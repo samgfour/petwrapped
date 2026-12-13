@@ -65,13 +65,26 @@ h1{font-size:clamp(2.2rem,8vw,3.4rem);line-height:1;letter-spacing:-.03em;margin
 .brand{font-weight:800;margin-bottom:14px}
 .brand::before{content:"";display:inline-block;width:1.6em;height:1.6em;margin-right:.45em;vertical-align:-.45em;background:url(/favicon.svg) center/contain no-repeat}
 img{max-width:100%;height:auto;border-radius:12px}
-.btn{display:inline-block;font-weight:800;text-decoration:none;border:3px solid var(--ink);background:var(--pink);padding:10px 18px;border-radius:999px}
+.btn{font:inherit;cursor:pointer;color:var(--ink);display:inline-block;font-weight:800;text-decoration:none;border:3px solid var(--ink);background:var(--pink);padding:10px 18px;border-radius:999px}
 .note{font-size:.9rem;font-weight:700}
 </style></head><body><div class="wrap">
 <div class="brand">Pet Wrapped</div>
 <nav><a href="/">Make a wrap</a><a href="/#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>
 ${body}
+<p><button type="button" class="btn" data-invite>Share with a friend</button></p>
 <p class="note"><a href="/privacy">Privacy</a></p>
+<script>
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-invite]");
+  if (!b) return;
+  const url = location.origin + "/";
+  fetch("/api/event", { method: "POST", keepalive: true, body: '{"name":"invite"}' }).catch(() => {});
+  try {
+    if (navigator.share) await navigator.share({ title: "Pet Wrapped", text: "Make your pet's year in review.", url });
+    else { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; }
+  } catch {}
+});
+</script>
 </div></body></html>`, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": status === 200 ? "public, max-age=60" : "no-store" } });
 }
 
@@ -131,7 +144,7 @@ function privacy(env, url) {
     body: `<article class="card"><h1>Privacy</h1>
 <h2>What a wrap stores</h2><p>The pet's name, species, your name if you add it, the answers you type, the photo if you add one, and the date.</p>
 <h2>Who can see it</h2><p>Anyone who has the wrap's link. It appears in the public gallery only if you tick the gallery box.</p>
-<h2>Counting visits</h2><p>We keep daily totals of wrap views, Share taps and "Make yours" taps. They are not linked to you, and we set no tracking cookies.</p>
+<h2>Counting visits</h2><p>We keep daily totals of wrap views and taps on Share, "Make yours" and "Share with a friend". They are not linked to you, and we set no tracking cookies.</p>
 <h2>On your device</h2><p>Text you type into a form is saved in your browser until you send it, so a dropped connection doesn't lose it.</p>
 <h2>Other services</h2><p>Cloudflare hosts the site and uses your IP address to deliver it and to limit abuse. Fonts load from Google, which receives your IP address. If you follow a product link, that store has its own privacy policy and may set cookies.</p>
 <h2>Removing a wrap</h2><p>${contact} Copies of the photo can stay cached for up to a day.</p></article>`,
@@ -141,7 +154,7 @@ function privacy(env, url) {
 /* ---------- daily counters ---------- */
 const TODAY = "date('now', '+3 hours')"; // Nairobi days
 const WEEK = "date('now', '+3 hours', '-6 days')";
-const EVENTS = ["view", "share", "make_yours"];
+const EVENTS = ["view", "share", "make_yours", "invite"];
 
 async function countEvent(req, env) {
   try {
