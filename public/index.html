@@ -64,7 +64,7 @@ section.card{margin-bottom:24px}
 @media (prefers-reduced-motion:reduce){.slide{animation:none}}
 .slide p{margin:0 0 10px;font-size:1.15rem}
 .slide .k{font-weight:700;opacity:.8}
-.big{font-size:clamp(6rem,34vw,13rem);font-weight:800;line-height:.85;letter-spacing:-.06em;margin:4px 0 14px}
+.big{font-size:clamp(6rem,34vw,13rem);font-weight:800;line-height:.85;letter-spacing:-.02em;margin:4px 0 14px}
 .name{font-size:clamp(3.2rem,16vw,7rem);font-weight:800;line-height:.9;letter-spacing:-.04em;word-break:break-word}
 .mid{font-size:clamp(2.4rem,11vw,4.6rem);font-weight:800;line-height:.95;letter-spacing:-.03em;margin:6px 0 14px}
 .pic{width:150px;height:150px;object-fit:cover;border-radius:50%;border:4px solid currentColor;margin-bottom:18px}
@@ -399,12 +399,19 @@ async function admin() {
 const track = name => fetch("/api/event", { method: "POST", keepalive: true, body: JSON.stringify({ name }) }).catch(() => {});
 
 /* ---------- story ---------- */
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// first match wins; every tagline quotes the pet's own numbers so it can't contradict them
 function personality(r) {
-  if (r.zoomies >= 30) return ["Chaos Goblin", "Calm is a rumor. Furniture is a suggestion."];
-  if (r.nap_hours >= 14) return ["Professional Napper", "Rest is the job. Business is booming."];
-  if (r.zoomies >= 15) return ["Cardio Enthusiast", "Sprints at 3 a.m. for no reason, with total commitment."];
-  return ["Quiet Dignitary", "Measured, composed, and judging you gently."];
+  const z = plural(r.zoomies, "zoomie"), h = plural(r.nap_hours, "hour");
+  if (r.zoomies >= 30 && r.nap_hours >= 14) return ["Turbo Napper", `${z} a month, ${h} of naps a day. Full speed or fast asleep.`];
+  if (r.zoomies >= 30) return ["Chaos Goblin", `${z} a month. Calm is a rumor and furniture is a suggestion.`];
+  if (r.nap_hours >= 14) return ["Professional Napper", `${h} of naps a day. Business is booming.`];
+  if (r.zoomies >= 15 && r.nap_hours < 8) return ["Always On Patrol", `${z} a month on just ${h} of naps a day. Someone has to keep watch.`];
+  if (r.zoomies >= 15) return ["Cardio Enthusiast", `${z} a month. Every open space is a racetrack.`];
+  if (r.nap_hours < 8) return ["Wide-Awake Watcher", `Only ${h} of naps a day. Nothing gets past these eyes.`];
+  return ["Quiet Dignitary", `Measured, composed, and judging you gently.`];
 }
+const napLine = (h, pet) => h >= 14 ? "Practically a full-time job." : h >= 8 ? `A well-rested ${pet}.` : `Too busy being a ${pet} to sleep.`;
 
 async function story(id) {
   app.innerHTML = `<main class="wrap"><div class="brand">Pet Wrapped</div><p>Loading recap…</p></main>`;
@@ -416,7 +423,9 @@ async function story(id) {
     return;
   }
   track("view");
-  const [type, tagline] = personality(r), n = esc(r.pet_name), owner = esc(r.owner || "their human");
+  const [type, tagline] = personality(r), n = esc(r.pet_name);
+  const pet = ["Dog", "Cat", "Rabbit", "Bird"].includes(r.species) ? r.species.toLowerCase() : "pet";
+  const who = r.owner ? `${esc(r.owner)}'s ${pet}` : `One very good ${pet}`;
   const link = location.origin + "/r/" + r.id;
   let vsLine = "";
   if (r.vs) {
@@ -424,11 +433,11 @@ async function story(id) {
     vsLine = `<p>${esc(r.vs.pet_name)} logged ${r.vs.zoomies} zoomies a month. ${d > 0 ? n + " wins by " + d + "." : d < 0 ? esc(r.vs.pet_name) + " wins by " + (-d) + "." : "It's a tie."}</p>`;
   }
   const slides = [
-    ["grape", `${r.photo ? `<img class="pic" alt="${n}" src="${r.photo}">` : ""}<p class="k">${esc(r.species)} of ${owner}</p><div class="name">${n}'s year</div>`],
-    ["pink", `<p class="k">Zoomies per month</p><div class="big">${r.zoomies}</div><p>${r.zoomies * 12} this year. ${r.zoomies >= 30 ? "The neighbors have questions." : r.zoomies >= 12 ? "A healthy amount of chaos." : "Saving energy for what matters."}</p>`],
-    ["mint", `<p class="k">${r.nap_hours} hours of sleep a day</p><div class="mid">${esc(r.nap_spot) || "Wherever it's warm"}</div><p>Favorite place to be unreachable.</p>`],
-    ["orange", `<p class="k">Sworn enemy</p><div class="mid">${esc(r.enemy) || "Unknown. Possibly the mailman."}</div><p>Still undefeated. Still suspicious.</p>`],
-    ["butter", `<p class="k">${n}'s personality type</p><div class="mid">${type}</div><p>${tagline}</p>${r.snack ? `<p class="k">Fuel: ${esc(r.snack)}</p>` : ""}`],
+    ["grape", `${r.photo ? `<img class="pic" alt="${n}" src="${r.photo}">` : ""}<p class="k">${who}</p><div class="name">${n}'s year</div>`],
+    ["pink", `<p class="k">Zoomies per month</p><div class="big">${r.zoomies}</div><p>${r.zoomies ? `About ${r.zoomies * 12} in a year. ${r.zoomies >= 30 ? "The neighbors have questions." : r.zoomies >= 12 ? "A healthy amount of chaos." : "Saving energy for what matters."}` : "None on record. Dignity intact."}</p>`],
+    ["mint", `<p class="k">Favorite nap spot</p><div class="mid">${esc(r.nap_spot) || "Wherever it's warm"}</div><p>${plural(r.nap_hours, "hour")} of naps a day. ${napLine(r.nap_hours, pet)}</p>`],
+    ["orange", `<p class="k">Sworn enemy</p><div class="mid">${esc(r.enemy) || "Nobody, yet"}</div><p>${r.enemy ? "The feud continues into next year." : "A rare, peaceful year."}</p>`],
+    ["butter", `<p class="k">${n}'s personality type</p><div class="mid">${type}</div><p>${tagline}</p>${r.snack ? `<p class="k">Favorite snack: ${esc(r.snack)}</p>` : ""}`],
     ["grape", `<div class="mid">That's ${n}'s year.</div>${vsLine}<div class="acts"><button class="btn alt" id="share">Share recap</button><a class="btn" href="#/new/${r.id}">Make yours</a></div>`]
   ];
 

@@ -29,7 +29,7 @@ posts: id, slug, title, body, cover, published, created_at. picks: id, title, ur
 
 ## Behavior
 - Photo resized client-side to max 480px JPEG q0.7 before upload.
-- Personality type is computed client-side from zoomies/nap_hours (Chaos Goblin, Professional Napper, Cardio Enthusiast, Quiet Dignitary).
+- Personality type is computed client-side from zoomies/nap_hours, first match wins (Turbo Napper, Chaos Goblin, Professional Napper, Always On Patrol, Cardio Enthusiast, Wide-Awake Watcher, Quiet Dignitary). Taglines quote the pet's numbers; slide wording is fixed, not random.
 - Story: 6 slides (intro, zoomies, naps, enemy, personality, share + "Make yours" compare loop). Tap left third = back, else next; arrow keys work.
 - All user text is escaped on render.
 - Creating is rate limited: 10 requests per minute per IP via the `CREATE_LIMIT` binding (429 with a message). Skipped if the binding is absent. Needs wrangler 4.36.0+.
