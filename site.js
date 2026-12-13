@@ -62,6 +62,7 @@ img{max-width:100%;height:auto;border-radius:12px}
 </style></head><body><div class="wrap">
 <nav><a href="/">Make a wrap</a><a href="/#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>
 ${body}
+<p class="note"><a href="/privacy">Privacy</a></p>
 </div></body></html>`, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": status === 200 ? "public, max-age=60" : "no-store" } });
 }
 
@@ -110,6 +111,56 @@ ${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}
 const notFound = (url) =>
   page({ title: "Not found", desc: "Page not found", url: url.href, status: 404, body: `<h1>Page not found.</h1><a class="btn" href="/blog">Go to the blog</a>` });
 
+/* ---------- privacy ---------- */
+function privacy(env, url) {
+  const mail = text(env.CONTACT_EMAIL, 120);
+  const contact = mail
+    ? `Email <a href="mailto:${esc(mail)}">${esc(mail)}</a> with the wrap's link and we will delete it.`
+    : "A contact address for removal requests will be added here soon.";
+  return page({
+    title: "Privacy", desc: "What Pet Wrapped stores and how to remove it.", url: url.origin + "/privacy",
+    body: `<article class="card"><h1>Privacy</h1>
+<h2>What a wrap stores</h2><p>The pet's name, species, your name if you add it, the answers you type, the photo if you add one, and the date.</p>
+<h2>Who can see it</h2><p>Anyone who has the wrap's link. It appears in the public gallery only if you tick the gallery box.</p>
+<h2>Counting visits</h2><p>We keep daily totals of wrap views, Share taps and "Make yours" taps. They are not linked to you, and we set no tracking cookies.</p>
+<h2>On your device</h2><p>Text you type into a form is saved in your browser until you send it, so a dropped connection doesn't lose it.</p>
+<h2>Other services</h2><p>Cloudflare hosts the site and uses your IP address to deliver it and to limit abuse. Fonts load from Google, which receives your IP address. If you follow a product link, that store has its own privacy policy and may set cookies.</p>
+<h2>Removing a wrap</h2><p>${contact} Copies of the photo can stay cached for up to a day.</p></article>`,
+  });
+}
+
+/* ---------- daily counters ---------- */
+const TODAY = "date('now', '+3 hours')"; // Nairobi days
+const WEEK = "date('now', '+3 hours', '-6 days')";
+const EVENTS = ["view", "share", "make_yours"];
+
+async function countEvent(req, env) {
+  try {
+    if (env.EVENT_LIMIT) {
+      const { success } = await env.EVENT_LIMIT.limit({ key: req.headers.get("cf-connecting-ip") || "unknown" });
+      if (!success) return new Response(null, { status: 429 });
+    }
+    const name = (await req.json().catch(() => null))?.name;
+    if (!EVENTS.includes(name)) return new Response(null, { status: 400 });
+    await env.DB.prepare(`INSERT INTO stats (day, name, n) VALUES (${TODAY}, ?, 1) ON CONFLICT(day, name) DO UPDATE SET n = n + 1`)
+      .bind(name).run();
+  } catch (e) { console.error(e); } // counting must never get in a visitor's way
+  return new Response(null, { status: 204 });
+}
+
+async function stats(env) {
+  const wraps = (where) => env.DB.prepare(`SELECT COUNT(*) AS made, COUNT(vs_id) AS challenge, COALESCE(SUM(public), 0) AS gallery FROM recaps ${where}`).bind().first();
+  const events = async (where) => {
+    const { results } = await env.DB.prepare(`SELECT name, SUM(n) AS n FROM stats ${where} GROUP BY name`).bind().all();
+    return Object.fromEntries(results.map((r) => [r.name, r.n]));
+  };
+  const [w7, wAll, e7, eAll] = await Promise.all([
+    wraps(`WHERE date(created_at, 'unixepoch', '+3 hours') >= ${WEEK}`), wraps(""),
+    events(`WHERE day >= ${WEEK}`), events(""),
+  ]);
+  return json({ week: { ...w7, ...e7 }, all: { ...wAll, ...eAll } });
+}
+
 /* ---------- admin ---------- */
 const hash = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 async function authorised(req, env) {
@@ -131,6 +182,7 @@ async function admin(req, env, path) {
     }
     return json({ error: env.ADMIN_PASSWORD ? "Wrong password" : "Set the ADMIN_PASSWORD secret first (see README)" }, 401);
   }
+  if (path === "/api/admin/stats" && req.method === "GET") return stats(env);
   const [, kind, id] = path.match(/^\/api\/admin\/(posts|picks|wraps)(?:\/(\w{1,16}))?$/) || [];
   if (!kind) return json({ error: "Not found" }, 404);
   const method = req.method;
@@ -147,6 +199,7 @@ async function admin(req, env, path) {
       return json({ ok: true });
     }
     if (method === "DELETE" && id) {
+      if (!(await env.DB.prepare("SELECT id FROM recaps WHERE id = ?").bind(id).first())) return json({ error: "No wrap has that link" }, 404);
       await env.DB.prepare("DELETE FROM recaps WHERE id = ?").bind(id).run();
       return json({ ok: true });
     }
@@ -204,6 +257,7 @@ export async function site(req, env, url) {
   const path = url.pathname.replace(/(.)\/$/, "$1");
   try {
     if (path.startsWith("/api/admin/")) return await admin(req, env, path);
+    if (path === "/api/event" && req.method === "POST") return await countEvent(req, env);
     if (req.method !== "GET") return null;
     if (path === "/api/gallery") {
       const n = Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1);
@@ -213,6 +267,7 @@ export async function site(req, env, url) {
       return json({ wraps: results.slice(0, 24), more: results.length > 24 });
     }
     if (path === "/picks") return await picks(env, url);
+    if (path === "/privacy") return privacy(env, url);
     const m = path.match(/^\/blog(?:\/([a-z0-9-]{1,80}))?$/);
     if (m) return await blog(env, url, m[1]);
     return null;

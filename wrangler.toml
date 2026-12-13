@@ -1,6 +1,10 @@
-name = "pet-wrapped"
+name = "petwrapped"
 main = "worker.js"
 compatibility_date = "2025-01-01"
+
+# Shown on /privacy for removal requests
+[vars]
+CONTACT_EMAIL = "wangusam01@gmail.com"
 
 [assets]
 directory = "./public"
@@ -22,3 +26,9 @@ simple = { limit = 10, period = 60 }
 name = "ADMIN_LIMIT"
 namespace_id = "1002"
 simple = { limit = 10, period = 60 }
+
+# Stops one visitor inflating the stats
+[[ratelimits]]
+name = "EVENT_LIMIT"
+namespace_id = "1003"
+simple = { limit = 60, period = 60 }

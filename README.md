@@ -9,7 +9,23 @@ wrangler d1 execute pet-wrapped-db --remote --file=schema.sql
 wrangler deploy
 ```
 
-Local dev:
+## Upgrading an existing deployment
+Run the migration once, before deploying the new code:
+```bash
+wrangler d1 execute pet-wrapped-db --remote --file=migration-001.sql
+wrangler secret put ADMIN_PASSWORD     # use a long password
+wrangler deploy
+```
+New installs: run `schema.sql` (not the migration), deploy, then set the secret.
+
+## Blog, picks and gallery
+- Editor: `/#/admin` (password above). Write and publish articles, add picks, hide or delete gallery wraps.
+- Public pages: `/blog`, `/picks`, `/#/gallery`, `/privacy`.
+- Stats: run `migration-002.sql` once in the D1 console (new installs already have it in `schema.sql`).
+- Set `CONTACT_EMAIL` in `wrangler.toml`; delete a wrap from the editor under "Remove a wrap".
+- Amazon links: paste your Associates link as it is, not through a link shortener that hides Amazon. Don't show prices, and use your own photos rather than saved Amazon images.
+
+Local dev (put `ADMIN_PASSWORD=...` in a `.dev.vars` file):
 ```bash
 wrangler d1 execute pet-wrapped-db --local --file=schema.sql
 wrangler dev

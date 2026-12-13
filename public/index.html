@@ -69,6 +69,23 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const app = $("#app");
 const NAV = `<nav><a href="#/new">Make a wrap</a><a href="#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>`;
 let keyHandler = null;
+let adminKey = "";
+try { adminKey = sessionStorage.getItem("adminKey") || ""; } catch {}
+
+/* ---------- autosave: what you type stays on this device until it's sent ---------- */
+const OFFLINE = "No connection. What you typed is kept on this device. Try again when you're back online.";
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem("draft:" + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("draft:" + k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem("draft:" + k); } catch {} }
+};
+const read = ids => Object.fromEntries(ids.map(id => { const el = $("#" + id); return [id, el.type === "checkbox" ? el.checked : el.value]; }));
+const write = values => {
+  for (const [id, v] of Object.entries(values || {})) {
+    const el = $("#" + id);
+    if (el) el[el.type === "checkbox" ? "checked" : "value"] = v;
+  }
+};
 
 async function api(path, opts) {
   const res = await fetch("/api/recaps" + path, opts);
@@ -121,6 +138,7 @@ async function form(vsId) {
       <div class="hint">Optional. Resized on your device before upload.</div>
       <div id="pv"></div>
       <label class="check"><input id="public" type="checkbox"><span>Show this wrap in the public gallery, with the photo and your name</span></label>
+      <div class="hint"><a href="/privacy">What we store</a></div>
       <div id="err" role="alert"></div>
       <div class="acts"><button class="btn" id="go" type="submit">Make my recap</button></div>
     </form>
@@ -129,6 +147,10 @@ async function form(vsId) {
   if (vsId) api("/" + vsId).then(v => {
     $("#banner").innerHTML = `<div class="banner">${esc(v.pet_name)} logged ${v.zoomies} zoomies a month. Can yours beat that?</div>`;
   }).catch(() => {});
+
+  const FIELDS = ["pet_name", "species", "owner", "zoomies", "nap_hours", "nap_spot", "enemy", "snack", "public"];
+  write(store.get("wrap"));
+  $("#f").addEventListener("input", e => { if (e.target.id !== "photo") store.set("wrap", read(FIELDS)); });
 
   let photo = null;
   $("#photo").addEventListener("change", async e => {
@@ -152,9 +174,10 @@ async function form(vsId) {
           zoomies: v("zoomies"), nap_hours: v("nap_hours"), nap_spot: v("nap_spot"),
           enemy: v("enemy"), snack: v("snack"), photo, vs_id: vsId, public: $("#public").checked })
       });
+      store.del("wrap");
       location.hash = "#/r/" + id;
     } catch (err) {
-      $("#err").innerHTML = `<div class="err">${esc(err.message)}</div>`;
+      $("#err").innerHTML = `<div class="err">${esc(err instanceof TypeError ? OFFLINE : err.message)}</div>`;
       $("#go").disabled = false; $("#go").textContent = "Make my recap";
     }
   });
@@ -206,13 +229,10 @@ async function gallery() {
 }
 
 /* ---------- admin (#/admin) ---------- */
-let adminKey = "";
-try { adminKey = sessionStorage.getItem("adminKey") || ""; } catch {}
-
 async function adminApi(path, method = "GET", body) {
   const res = await fetch("/api/admin/" + path, { method,
     headers: { authorization: "Bearer " + encodeURIComponent(adminKey), "content-type": "application/json" },
-    body: body && JSON.stringify(body) });
+    body: body && JSON.stringify(body) }).catch(() => { throw new Error(OFFLINE); });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Try again."), { status: res.status });
   return data;
@@ -235,20 +255,27 @@ async function admin() {
   if (!adminKey) return login();
   let posts, picks, wraps;
   try { [posts, picks, wraps] = await Promise.all([adminApi("posts"), adminApi("picks"), adminApi("wraps")]); }
-  catch (e) { adminKey = ""; return login(e.message); }
+  catch (e) {
+    if (e.status === 401 || e.status === 429) { adminKey = ""; return login(e.message); }
+    app.innerHTML = `${head}<p class="err" role="alert">${esc(e.message)}</p><button class="btn" id="retry">Try again</button></main>`;
+    $("#retry").onclick = admin; // stay signed in when the connection drops
+    return;
+  }
   if (location.hash !== "#/admin") return;
 
   const row = (label, buttons) => `<div class="item"><span>${label}</span><span>${buttons}</span></div>`;
   app.innerHTML = `${head}
-    <section class="card"><h2>Article</h2>
+    <section class="card"><h2>Stats</h2><div id="stats">Loading…</div></section>
+    <section class="card"><h2 id="mode">New article</h2>
       <form id="post">
         <label for="title">Title</label><input id="title" maxlength="120">
         <label for="cover">Cover image address (optional)</label><input id="cover" type="url" placeholder="https://…">
         <label for="body">Article</label><textarea id="body" rows="14" maxlength="40000"></textarea>
         <div class="hint">Blank line between paragraphs. ## Heading, - list item, **bold**, [link text](https://…), ![photo description](https://…)</div>
         <label class="check"><input id="published" type="checkbox"><span>Published (visible on the blog)</span></label>
+        <div class="hint" id="saved" role="status"></div>
         <div id="postErr" role="alert"></div>
-        <div class="acts"><button class="btn">Save article</button><button class="btn alt" type="button" id="fresh">New article</button></div>
+        <div class="acts"><button class="btn">Save article</button><button class="btn alt" type="button" id="fresh">New article</button><button class="btn alt" type="button" id="discard" hidden>Discard changes</button></div>
       </form>
       ${posts.map(p => row(`${esc(p.title)} ${p.published ? `· <a href="/blog/${esc(p.slug)}">view</a>` : "· draft"}`,
         `<button data-edit="${p.id}">Edit</button> <button data-del="posts/${p.id}">Delete</button>`)).join("")}
@@ -268,15 +295,36 @@ async function admin() {
       ${wraps.map(w => row(`<a href="#/r/${w.id}">${esc(w.pet_name)}</a> ${esc(w.owner)}`,
         `<button data-hide="${w.id}">Hide</button> <button data-del="wraps/${w.id}">Delete</button>`)).join("") || "<p>No public wraps yet.</p>"}
     </section>
+    <section class="card"><h2>Remove a wrap</h2>
+      <form id="remove"><label for="rlink">Wrap link</label><input id="rlink" placeholder="https://petwrapped.top/r/…">
+        <div id="removeMsg" role="alert"></div><div class="acts"><button class="btn">Delete wrap</button></div></form>
+    </section>
     <button class="btn alt" id="out">Sign out</button></main>`;
 
+  const POST = ["title", "cover", "body", "published"], PICK = ["ptitle", "purl", "pimage", "pnote"];
   let editing = null;
-  const fill = p => {
+  const slot = () => "post:" + (editing || "new"); // each article keeps its own unsaved copy
+  const fill = id => {
+    const p = posts.find(x => x.id == id);
     editing = p ? p.id : null;
-    $("#title").value = p?.title || ""; $("#cover").value = p?.cover || "";
-    $("#body").value = p?.body || ""; $("#published").checked = !!p?.published;
+    store.set("current", editing);
+    write({ title: p?.title || "", cover: p?.cover || "", body: p?.body || "", published: !!p?.published });
+    const draft = store.get(slot());
+    write(draft);
+    $("#mode").textContent = p ? "Edit article" : "New article";
+    $("#saved").textContent = draft ? "Unsaved changes restored. They are only on this device." : "";
+    $("#discard").hidden = !draft;
     $("#postErr").innerHTML = "";
   };
+  $("#post").oninput = () => {
+    const ok = store.set(slot(), read(POST));
+    $("#saved").textContent = ok ? "Kept on this device. Press Save article to send it." : "Autosave isn't available in this browser.";
+    $("#discard").hidden = !ok;
+  };
+  fill(store.get("current"));
+  write(store.get("pick"));
+  $("#pick").oninput = () => store.set("pick", read(PICK));
+
   const save = (form, box, send) => $(form).onsubmit = async e => {
     e.preventDefault();
     const btn = e.target.querySelector("button");
@@ -284,20 +332,46 @@ async function admin() {
     try { await send(); admin(); } // a failed save keeps what was typed
     catch (err) { $(box).innerHTML = `<div class="err">${esc(err.message)}</div>`; btn.disabled = false; }
   };
-  save("#post", "#postErr", () => adminApi(editing ? "posts/" + editing : "posts", editing ? "PUT" : "POST",
-    { title: $("#title").value, cover: $("#cover").value, body: $("#body").value, published: $("#published").checked }));
-  save("#pick", "#pickErr", () => adminApi("picks", "POST",
-    { title: $("#ptitle").value, url: $("#purl").value, image: $("#pimage").value, note: $("#pnote").value }));
+  save("#post", "#postErr", async () => {
+    await adminApi(editing ? "posts/" + editing : "posts", editing ? "PUT" : "POST", read(POST));
+    store.del(slot()); store.del("current");
+  });
+  save("#pick", "#pickErr", async () => {
+    await adminApi("picks", "POST", { title: $("#ptitle").value, url: $("#purl").value, image: $("#pimage").value, note: $("#pnote").value });
+    store.del("pick");
+  });
+  adminApi("stats").then(s => {
+    const line = (label, k) => `<div class="item"><span>${label}</span><span><strong>${s.week[k] || 0}</strong> · ${s.all[k] || 0}</span></div>`;
+    $("#stats").innerHTML = `<div class="hint">Last 7 days · all time</div>` + line("Wraps made", "made") + line("Made from a friend's wrap", "challenge")
+      + line("In the gallery", "gallery") + line("Wrap views", "view") + line("Share taps", "share") + line("“Make yours” taps", "make_yours");
+  }).catch(() => { $("#stats").textContent = "Stats aren't available yet. Run migration-002.sql in the D1 console."; });
+  $("#remove").onsubmit = async e => {
+    e.preventDefault();
+    const id = $("#rlink").value.trim().match(/(?:\/r\/|^)(\w{4,16})\/?$/)?.[1];
+    const say = m => { $("#removeMsg").innerHTML = `<div class="err">${esc(m)}</div>`; };
+    if (!id) return say("Paste the wrap's share link.");
+    if (!confirm("Delete this wrap for good?")) return;
+    try { await adminApi("wraps/" + id, "DELETE"); say("Deleted."); $("#rlink").value = ""; }
+    catch (err) { say(err.message); }
+  };
   $("#fresh").onclick = () => fill(null);
+  $("#discard").onclick = () => { if (confirm("Throw away your unsaved changes?")) { store.del(slot()); fill(editing); } };
   $("#out").onclick = () => { adminKey = ""; try { sessionStorage.removeItem("adminKey"); } catch {} admin(); };
   app.onclick = async e => {
     const { edit, del, hide } = e.target.dataset;
-    if (edit) { fill(posts.find(p => p.id == edit)); $("#title").focus(); return; }
+    if (edit) { fill(edit); $("#title").focus(); return; }
     if (!(del && confirm("Delete this for good?")) && !hide) return;
-    try { await adminApi(del || "wraps/" + hide, del ? "DELETE" : "PUT", del ? undefined : {}); admin(); }
+    try {
+      await adminApi(del || "wraps/" + hide, del ? "DELETE" : "PUT", del ? undefined : {});
+      if (del?.startsWith("posts/")) store.del("post:" + del.slice(6));
+      admin();
+    }
     catch (err) { alert(err.message); }
   };
 }
+
+// anonymous daily totals for the stats panel
+const track = name => fetch("/api/event", { method: "POST", keepalive: true, body: JSON.stringify({ name }) }).catch(() => {});
 
 /* ---------- story ---------- */
 function personality(r) {
@@ -316,6 +390,7 @@ async function story(id) {
       <p class="lead">${esc(e.message)}</p><a class="btn" href="#/new">Make a recap</a></main>`;
     return;
   }
+  track("view");
   const [type, tagline] = personality(r), n = esc(r.pet_name), owner = esc(r.owner || "their human");
   const link = location.origin + "/r/" + r.id;
   let vsLine = "";
@@ -339,7 +414,10 @@ async function story(id) {
       <div class="bars" aria-hidden="true">${slides.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>
       <section class="slide" aria-live="polite">${slides[i][1]}</section></div>`;
     const sh = $("#share");
+    const mine = $('a[href^="#/new/"]');
+    if (mine) mine.onclick = () => track("make_yours");
     if (sh) sh.onclick = async () => {
+      track("share");
       try {
         if (navigator.share) await navigator.share({ title: r.pet_name + "'s Pet Wrapped", url: link });
         else { await navigator.clipboard.writeText(link); sh.textContent = "Link copied"; }
