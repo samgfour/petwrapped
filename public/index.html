@@ -81,7 +81,6 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const app = $("#app");
 const NAV = `<nav><a href="#/new">Make a wrap</a><a href="#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>`;
 let keyHandler = null;
-const INVITE = `<p><button type="button" class="btn alt" data-invite>Share with a friend</button></p>`;
 let adminKey = "";
 try { adminKey = sessionStorage.getItem("adminKey") || ""; } catch {}
 
@@ -120,16 +119,6 @@ function route() {
 addEventListener("hashchange", route);
 route();
 
-document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-invite]");
-  if (!b) return;
-  const url = location.origin + "/";
-  fetch("/api/event", { method: "POST", keepalive: true, body: '{"name":"invite"}' }).catch(() => {});
-  try {
-    if (navigator.share) await navigator.share({ title: "Pet Wrapped", text: "Make your pet's year in review.", url });
-    else { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; }
-  } catch {}
-});
 
 /* ---------- create form ---------- */
 async function form(vsId) {
@@ -166,7 +155,6 @@ async function form(vsId) {
       <div id="err" role="alert"></div>
       <div class="acts"><button class="btn" id="go" type="submit">Make my recap</button></div>
     </form>
-    ${INVITE}
   </main>`;
 
   if (vsId) api("/" + vsId).then(v => {
@@ -231,7 +219,7 @@ async function gallery() {
   app.onclick = null;
   app.innerHTML = `<main class="wrap"><div class="brand">Pet Wrapped</div>${NAV}
     <h1 class="hero">Meet the pets.</h1><div class="grid" id="grid"></div>
-    <p id="note">Loading…</p><button class="btn alt" id="more" hidden>Show more</button>${INVITE}</main>`;
+    <p id="note">Loading…</p><button class="btn alt" id="more" hidden>Show more</button></main>`;
   const grid = $("#grid"), note = $("#note"), more = $("#more");
   let page = 1;
   const load = async () => {
@@ -368,7 +356,7 @@ async function admin() {
   adminApi("stats").then(s => {
     const line = (label, k) => `<div class="item"><span>${label}</span><span><strong>${s.week[k] || 0}</strong> · ${s.all[k] || 0}</span></div>`;
     $("#stats").innerHTML = `<div class="hint">Last 7 days · all time</div>` + line("Wraps made", "made") + line("Made from a friend's wrap", "challenge")
-      + line("In the gallery", "gallery") + line("Wrap views", "view") + line("Share taps", "share") + line("“Make yours” taps", "make_yours") + line("“Share with a friend” taps", "invite");
+      + line("In the gallery", "gallery") + line("Wrap views", "view") + line("Share taps", "share") + line("“Make yours” taps", "make_yours") + line("Article share taps", "invite");
   }).catch(() => { $("#stats").textContent = "Stats aren't available yet. Run migration-002.sql in the D1 console."; });
   $("#remove").onsubmit = async e => {
     e.preventDefault();

@@ -35,8 +35,23 @@ const format = (body) =>
     return `<p>${lines.map(inline).join("<br>")}</p>`;
   }).join("");
 
+// article pages only
+const SHARE = `<p><button type="button" class="btn" data-invite>Share this article</button></p>
+<script>
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-invite]");
+  if (!b) return;
+  const url = location.origin + location.pathname;
+  fetch("/api/event", { method: "POST", keepalive: true, body: '{"name":"invite"}' }).catch(() => {});
+  try {
+    if (navigator.share) await navigator.share({ title: document.title, url });
+    else { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; }
+  } catch {}
+});
+</script>`;
+
 /* ---------- server-rendered pages (so articles get search results and link previews) ---------- */
-function page({ title, desc, url, image, body, status = 200 }) {
+function page({ title, desc, url, image, body, status = 200, share = false }) {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
@@ -71,20 +86,8 @@ img{max-width:100%;height:auto;border-radius:12px}
 <div class="brand">Pet Wrapped</div>
 <nav><a href="/">Make a wrap</a><a href="/#/gallery">Gallery</a><a href="/blog">Blog</a><a href="/picks">Pet picks</a></nav>
 ${body}
-<p><button type="button" class="btn" data-invite>Share with a friend</button></p>
+${share ? SHARE : ""}
 <p class="note"><a href="/privacy">Privacy</a></p>
-<script>
-document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-invite]");
-  if (!b) return;
-  const url = location.origin + "/";
-  fetch("/api/event", { method: "POST", keepalive: true, body: '{"name":"invite"}' }).catch(() => {});
-  try {
-    if (navigator.share) await navigator.share({ title: "Pet Wrapped", text: "Make your pet's year in review.", url });
-    else { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; }
-  } catch {}
-});
-</script>
 </div></body></html>`, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": status === 200 ? "public, max-age=60" : "no-store" } });
 }
 
@@ -107,7 +110,7 @@ ${p.cover ? `<img src="${esc(p.cover)}" alt="">` : ""}
   const amazon = [...p.body.matchAll(/\]\((https?:\/\/[^\s)]+)\)/g)].some((m) => isAmazon(m[1]));
   const date = new Date(p.created_at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" });
   return page({
-    title: p.title, desc: excerpt(p.body), url: url.origin + "/blog/" + p.slug, image: p.cover,
+    title: p.title, desc: excerpt(p.body), url: url.origin + "/blog/" + p.slug, image: p.cover, share: true,
     body: `<article class="card"><h1>${esc(p.title)}</h1><p class="note">${date}</p>
 ${amazon ? `<p class="note">${DISCLOSURE}</p>` : ""}
 ${p.cover ? `<img src="${esc(p.cover)}" alt="">` : ""}${format(p.body)}</article>
@@ -144,7 +147,7 @@ function privacy(env, url) {
     body: `<article class="card"><h1>Privacy</h1>
 <h2>What a wrap stores</h2><p>The pet's name, species, your name if you add it, the answers you type, the photo if you add one, and the date.</p>
 <h2>Who can see it</h2><p>Anyone who has the wrap's link. It appears in the public gallery only if you tick the gallery box.</p>
-<h2>Counting visits</h2><p>We keep daily totals of wrap views and taps on Share, "Make yours" and "Share with a friend". They are not linked to you, and we set no tracking cookies.</p>
+<h2>Counting visits</h2><p>We keep daily totals of wrap views and taps on the share buttons and "Make yours". They are not linked to you, and we set no tracking cookies.</p>
 <h2>On your device</h2><p>Text you type into a form is saved in your browser until you send it, so a dropped connection doesn't lose it.</p>
 <h2>Other services</h2><p>Cloudflare hosts the site and uses your IP address to deliver it and to limit abuse. Fonts load from Google, which receives your IP address. If you follow a product link, that store has its own privacy policy and may set cookies.</p>
 <h2>Removing a wrap</h2><p>${contact} Copies of the photo can stay cached for up to a day.</p></article>`,
