@@ -43,6 +43,8 @@ posts: id, slug, title, body, cover, published, created_at. picks: id, title, ur
 
 Picks can be edited after posting (PUT /api/admin/picks/:id; Edit button in the editor).
 
+Photo uploads: editor uploads (cropped client-side to exactly 1200x800, 3:2, centered, JPEG q0.8) go to D1 table `images` via POST /api/admin/images and are served at /img/:id (cached 1 year); the returned absolute URL is stored in cover/pick image/article markup. Orphaned images are not cleaned up. Move to R2 if storage grows.
+
 ## Autosave
 Article editor, picks form and wrap form save to localStorage on every input (keys `draft:post:<id|new>`, `draft:current`, `draft:pick`, `draft:wrap`) and clear after a successful send. Photo and password are not saved. A lost connection no longer signs the admin out. No service worker, so the page itself needs a connection to load.
 Deploys happen by pushing to Git (Cloudflare builds it); D1 SQL and secrets are done in the Cloudflare dashboard. Live site: petwrapped.top.

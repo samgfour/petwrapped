@@ -21,6 +21,7 @@ New installs: run `schema.sql` (not the migration), deploy, then set the secret.
 ## Blog, picks and gallery
 - Editor: `/#/admin` (password above). Write and publish articles, add picks, hide or delete gallery wraps.
 - Public pages: `/blog`, `/picks`, `/#/gallery`, `/privacy`.
+- Photo uploads: run `migration-003.sql` once in the D1 console (new installs have it in `schema.sql`).
 - Stats: run `migration-002.sql` once in the D1 console (new installs already have it in `schema.sql`).
 - Set `CONTACT_EMAIL` in `wrangler.toml`; delete a wrap from the editor under "Remove a wrap".
 - Amazon links: paste your Associates link as it is, not through a link shortener that hides Amazon. Don't show prices, and use your own photos rather than saved Amazon images.
