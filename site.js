@@ -208,11 +208,21 @@ async function admin(req, env, path) {
     return json({ error: env.ADMIN_PASSWORD ? "Wrong password" : "Set the ADMIN_PASSWORD secret first (see README)" }, 401);
   }
   if (path === "/api/admin/stats" && req.method === "GET") return stats(env);
-  const [, kind, id] = path.match(/^\/api\/admin\/(posts|picks|wraps)(?:\/(\w{1,16}))?$/) || [];
+  const [, kind, id] = path.match(/^\/api\/admin\/(posts|picks|wraps|images)(?:\/(\w{1,16}))?$/) || [];
   if (!kind) return json({ error: "Not found" }, 404);
   const method = req.method;
   const b = method === "POST" || method === "PUT" ? await req.json().catch(() => null) : null;
   if ((method === "POST" || method === "PUT") && (!b || typeof b !== "object")) return json({ error: "Invalid request" }, 400);
+
+  if (kind === "images") {
+    if (method !== "POST" || id) return json({ error: "Method not allowed" }, 405);
+    const data = typeof b.data === "string" ? b.data : "";
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 700000)
+      return json({ error: "Photo must be a JPEG under about 500 KB" }, 400);
+    const imgId = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    await env.DB.prepare("INSERT INTO images (id, data) VALUES (?, ?)").bind(imgId, data).run();
+    return json({ url: new URL(req.url).origin + "/img/" + imgId }, 201);
+  }
 
   if (kind === "wraps") {
     if (method === "GET" && !id) {
@@ -295,6 +305,13 @@ export async function site(req, env, url) {
         "SELECT id, pet_name, species, zoomies, nap_hours, photo IS NOT NULL AS has_photo FROM recaps WHERE public = 1 ORDER BY created_at DESC, id LIMIT 25 OFFSET ?"
       ).bind((n - 1) * 24).all();
       return json({ wraps: results.slice(0, 24), more: results.length > 24 });
+    }
+    const im = path.match(/^\/img\/(\w{8,16})$/);
+    if (im) {
+      const row = await env.DB.prepare("SELECT data FROM images WHERE id = ?").bind(im[1]).first();
+      if (!row) return new Response("Not found", { status: 404 });
+      const bytes = Uint8Array.from(atob(row.data.split(",")[1]), (c) => c.charCodeAt(0));
+      return new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
     }
     if (path === "/picks") return await picks(env, url);
     if (path === "/privacy") return privacy(env, url);

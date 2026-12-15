@@ -196,18 +196,18 @@ async function form(vsId) {
   });
 }
 
-function shrink(file) {
+function shrink(file, max = 480, quality = 0.7) {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const s = Math.min(1, 480 / Math.max(img.width, img.height));
+      const s = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       const ctx = c.getContext("2d");
       ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); // JPEG has no transparency
       ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      resolve(c.toDataURL("image/jpeg", 0.7));
+      resolve(c.toDataURL("image/jpeg", quality));
     };
     img.onerror = reject;
     img.src = url;
@@ -283,7 +283,9 @@ async function admin() {
       <form id="post">
         <label for="title">Title</label><input id="title" maxlength="120">
         <label for="cover">Cover image address (optional)</label><input id="cover" type="url" placeholder="https://…">
+        <label for="coverFile">…or upload a cover photo</label><input id="coverFile" type="file" accept="image/*"><div class="hint" id="coverMsg"></div>
         <label for="body">Article</label><textarea id="body" rows="14" maxlength="40000"></textarea>
+        <label for="bodyFile">Add a photo into the article</label><input id="bodyFile" type="file" accept="image/*"><div class="hint" id="bodyMsg">It is placed where your cursor is.</div>
         <div class="hint">Blank line between paragraphs. ## Heading, - list item, **bold**, [link text](https://…), ![photo description](https://…)</div>
         <label class="check"><input id="published" type="checkbox"><span>Published (visible on the blog)</span></label>
         <div class="hint" id="saved" role="status"></div>
@@ -298,6 +300,7 @@ async function admin() {
         <label for="ptitle">Product name</label><input id="ptitle" maxlength="120">
         <label for="purl">Your affiliate link</label><input id="purl" type="url" placeholder="https://…">
         <label for="pimage">Image address (optional, your own photo)</label><input id="pimage" type="url" placeholder="https://…">
+        <label for="pimageFile">…or upload a photo</label><input id="pimageFile" type="file" accept="image/*"><div class="hint" id="pimageMsg"></div>
         <label for="pnote">Why you recommend it</label><textarea id="pnote" rows="3" maxlength="500"></textarea>
         <div id="pickErr" role="alert"></div>
         <div class="acts"><button class="btn" id="pickBtn">Add pick</button><button class="btn alt" type="button" id="pcancel" hidden>Cancel edit</button></div>
@@ -335,6 +338,26 @@ async function admin() {
     $("#discard").hidden = !ok;
   };
   fill(store.get("current"));
+  // upload a photo, then put its address in a field (or into the article at the cursor)
+  const upload = (fileId, msgId, place) => $("#" + fileId).onchange = async e => {
+    const file = e.target.files[0], msg = $("#" + msgId);
+    if (!file) return;
+    msg.textContent = "Uploading…";
+    try {
+      const { url } = await adminApi("images", "POST", { data: await shrink(file, 1200, 0.8) });
+      place(url); msg.textContent = "Photo added.";
+    } catch (err) { msg.textContent = err.message || "That image couldn't be read. Try a JPEG or PNG."; }
+    e.target.value = "";
+  };
+  const fire = el => el.dispatchEvent(new Event("input", { bubbles: true })); // so autosave sees it
+  upload("coverFile", "coverMsg", url => { $("#cover").value = url; fire($("#cover")); });
+  upload("pimageFile", "pimageMsg", url => { $("#pimage").value = url; fire($("#pimage")); });
+  upload("bodyFile", "bodyMsg", url => {
+    const t = $("#body"), at = t.selectionStart ?? t.value.length;
+    t.value = t.value.slice(0, at) + `\n\n![describe the photo](${url})\n\n` + t.value.slice(at);
+    fire(t);
+  });
+
   let editingPick = null;
   const pslot = () => editingPick ? "pick:" + editingPick : "pick";
   const fillPick = id => {
