@@ -41,6 +41,8 @@ posts: id, slug, title, body, cover, published, created_at. picks: id, title, ur
 - Merch decision: no checkout; recommend products with Amazon affiliate links, with disclosure. No prices shown.
 - Images in posts/picks are external URLs (no uploads yet).
 
+Picks can be edited after posting (PUT /api/admin/picks/:id; Edit button in the editor).
+
 ## Autosave
 Article editor, picks form and wrap form save to localStorage on every input (keys `draft:post:<id|new>`, `draft:current`, `draft:pick`, `draft:wrap`) and clear after a successful send. Photo and password are not saved. A lost connection no longer signs the admin out. No service worker, so the page itself needs a connection to load.
 Deploys happen by pushing to Git (Cloudflare builds it); D1 SQL and secrets are done in the Cloudflare dashboard. Live site: petwrapped.top.

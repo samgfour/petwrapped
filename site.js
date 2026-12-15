@@ -267,9 +267,14 @@ async function admin(req, env, path) {
       await env.DB.prepare("DELETE FROM picks WHERE id = ?").bind(id).run();
       return json({ ok: true });
     }
-    if (method === "POST" && !id) {
+    if ((method === "POST" && !id) || (method === "PUT" && id)) {
       const title = text(b.title, 120), link = httpUrl(text(b.url, 1000)), image = httpUrl(text(b.image, 500));
       if (!title || !link) return json({ error: "Product name and a full https:// link are required" }, 400);
+      if (id) {
+        await env.DB.prepare("UPDATE picks SET title = ?, url = ?, image = ?, note = ? WHERE id = ?")
+          .bind(title, link, image, text(b.note, 500), id).run();
+        return json({ ok: true });
+      }
       await env.DB.prepare("INSERT INTO picks (title, url, image, note) VALUES (?, ?, ?, ?)")
         .bind(title, link, image, text(b.note, 500)).run();
       return json({ ok: true }, 201);

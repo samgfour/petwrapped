@@ -293,16 +293,16 @@ async function admin() {
       ${posts.map(p => row(`${esc(p.title)} ${p.published ? `· <a href="/blog/${esc(p.slug)}">view</a>` : "· draft"}`,
         `<button data-edit="${p.id}">Edit</button> <button data-del="posts/${p.id}">Delete</button>`)).join("")}
     </section>
-    <section class="card"><h2>Pet picks</h2>
+    <section class="card"><h2 id="pmode">New pick</h2>
       <form id="pick">
         <label for="ptitle">Product name</label><input id="ptitle" maxlength="120">
         <label for="purl">Your affiliate link</label><input id="purl" type="url" placeholder="https://…">
         <label for="pimage">Image address (optional, your own photo)</label><input id="pimage" type="url" placeholder="https://…">
         <label for="pnote">Why you recommend it</label><textarea id="pnote" rows="3" maxlength="500"></textarea>
         <div id="pickErr" role="alert"></div>
-        <div class="acts"><button class="btn">Add pick</button></div>
+        <div class="acts"><button class="btn" id="pickBtn">Add pick</button><button class="btn alt" type="button" id="pcancel" hidden>Cancel edit</button></div>
       </form>
-      ${picks.map(p => row(esc(p.title), `<button data-del="picks/${p.id}">Delete</button>`)).join("")}
+      ${picks.map(p => row(esc(p.title), `<button data-editpick="${p.id}">Edit</button> <button data-del="picks/${p.id}">Delete</button>`)).join("")}
     </section>
     <section class="card"><h2>Gallery wraps</h2>
       ${wraps.map(w => row(`<a href="#/r/${w.id}">${esc(w.pet_name)}</a> ${esc(w.owner)}`,
@@ -335,8 +335,21 @@ async function admin() {
     $("#discard").hidden = !ok;
   };
   fill(store.get("current"));
-  write(store.get("pick"));
-  $("#pick").oninput = () => store.set("pick", read(PICK));
+  let editingPick = null;
+  const pslot = () => editingPick ? "pick:" + editingPick : "pick";
+  const fillPick = id => {
+    const p = picks.find(x => x.id == id);
+    editingPick = p ? p.id : null;
+    write({ ptitle: p?.title || "", purl: p?.url || "", pimage: p?.image || "", pnote: p?.note || "" });
+    write(store.get(pslot()));
+    $("#pmode").textContent = p ? "Edit pick" : "New pick";
+    $("#pickBtn").textContent = p ? "Save pick" : "Add pick";
+    $("#pcancel").hidden = !p;
+    $("#pickErr").innerHTML = "";
+  };
+  fillPick(null);
+  $("#pick").oninput = () => store.set(pslot(), read(PICK));
+  $("#pcancel").onclick = () => { store.del(pslot()); fillPick(null); };
 
   const save = (form, box, send) => $(form).onsubmit = async e => {
     e.preventDefault();
@@ -350,8 +363,9 @@ async function admin() {
     store.del(slot()); store.del("current");
   });
   save("#pick", "#pickErr", async () => {
-    await adminApi("picks", "POST", { title: $("#ptitle").value, url: $("#purl").value, image: $("#pimage").value, note: $("#pnote").value });
-    store.del("pick");
+    await adminApi(editingPick ? "picks/" + editingPick : "picks", editingPick ? "PUT" : "POST",
+      { title: $("#ptitle").value, url: $("#purl").value, image: $("#pimage").value, note: $("#pnote").value });
+    store.del(pslot());
   });
   adminApi("stats").then(s => {
     const line = (label, k) => `<div class="item"><span>${label}</span><span><strong>${s.week[k] || 0}</strong> · ${s.all[k] || 0}</span></div>`;
@@ -371,7 +385,8 @@ async function admin() {
   $("#discard").onclick = () => { if (confirm("Throw away your unsaved changes?")) { store.del(slot()); fill(editing); } };
   $("#out").onclick = () => { adminKey = ""; try { sessionStorage.removeItem("adminKey"); } catch {} admin(); };
   app.onclick = async e => {
-    const { edit, del, hide } = e.target.dataset;
+    const { edit, del, hide, editpick } = e.target.dataset;
+    if (editpick) { fillPick(editpick); $("#ptitle").focus(); return; }
     if (edit) { fill(edit); $("#title").focus(); return; }
     if (!(del && confirm("Delete this for good?")) && !hide) return;
     try {
